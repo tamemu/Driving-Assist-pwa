@@ -14,7 +14,11 @@
     h1 { margin:0 0 6px; font-size:1.15rem; }
     .sub { color:var(--muted); font-size:.92rem; line-height:1.45; }
     .video-wrap { position:relative; background:#000; aspect-ratio:16/9; width:100%; overflow:hidden; border-radius:14px; }
-    video, canvas.overlay { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    /* videoとoverlayを同じstageに入れて一緒に拡大する。枠の縦横比は映像に合わせて
+       JSで変更するので、object-fit:coverの切り取りによるボックス位置ずれが起きない。 */
+    .video-stage { position:absolute; inset:0; transform-origin:center center; }
+    video, canvas.overlay { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; }
+    .zoom-badge { position:absolute; left:10px; bottom:10px; z-index:5; padding:6px 10px; border-radius:999px; font-size:.82rem; font-weight:700; background:rgba(0,0,0,.55); color:#dbeafe; border:1px solid rgba(255,255,255,.15); }
     .status-badge { position:absolute; left:10px; top:10px; z-index:5; padding:12px 16px; border-radius:999px; font-size:1.15rem; font-weight:700; background:rgba(0,0,0,.55); backdrop-filter:blur(6px); border:1px solid rgba(255,255,255,.15); }
     .status-ok { color:#d1fae5; } .status-warn { color:#fde68a; } .status-danger { color:#fecaca; }
     .grid { display:grid; grid-template-columns:1fr; gap:12px; padding:12px; }
@@ -69,10 +73,13 @@
 
   <div class="card grid grid-2">
     <div style="padding:12px">
-      <div class="video-wrap">
-        <video id="video" playsinline muted autoplay></video>
-        <canvas id="overlay" class="overlay"></canvas>
+      <div class="video-wrap" id="videoWrap">
+        <div class="video-stage" id="videoStage">
+          <video id="video" playsinline muted autoplay></video>
+          <canvas id="overlay" class="overlay"></canvas>
+        </div>
         <div id="statusBadge" class="status-badge status-ok">待機中</div>
+        <div id="zoomBadge" class="zoom-badge">ズーム 1.5×</div>
       </div>
     </div>
     <div class="controls">
@@ -135,9 +142,24 @@
           <input type="checkbox" id="roiCheck" checked style="width:auto; transform:scale(1.35); justify-self:end;" />
         </div>
         <div class="mini-note">画面中央を切り出して拡大推論します。前走車がモデルに大きく映り、検出率が上がります。画面端の車を検出したい場合はオフにしてください。</div>
-        <div class="row" style="margin-top:10px;"><label for="zoomRange">カメラズーム（超広角対策）</label><span class="value" id="zoomVal">1.5×</span></div>
+        <div class="row" style="margin-top:10px;"><label for="zoomRange">ズーム（超広角対策）</label><span class="value" id="zoomVal">1.5×</span></div>
         <input id="zoomRange" type="range" min="1" max="3" step="0.1" value="1.5" />
-        <div class="mini-note" id="zoomNote">対応カメラでのみ有効です。超広角レンズで前車が小さく映る場合に大きく映します。</div>
+        <div class="mini-note" id="zoomNote">カメラズームが使えない・足りない分はデジタルズームで補うので、どのカメラでも効きます。スライダーを動かすとすぐ反映されます。</div>
+      </div>
+
+      <div class="panel">
+        <div class="row"><label>映像調整（白っぽさ補正）</label><span class="value" id="imageState">補正中</span></div>
+        <div class="row" style="margin-top:8px;"><label for="brightRange">明るさ</label><span class="value" id="brightVal">0.95</span></div>
+        <input id="brightRange" type="range" min="0.50" max="1.50" step="0.01" value="0.95" />
+        <div class="row"><label for="contrastRange">コントラスト</label><span class="value" id="contrastVal">1.15</span></div>
+        <input id="contrastRange" type="range" min="0.50" max="1.60" step="0.01" value="1.15" />
+        <div class="row"><label for="saturateRange">彩度</label><span class="value" id="saturateVal">1.10</span></div>
+        <input id="saturateRange" type="range" min="0" max="2" step="0.01" value="1.10" />
+        <div class="buttons" style="margin-top:10px;">
+          <button id="imageFixBtn" class="secondary" type="button">白っぽさ補正に戻す</button>
+          <button id="imageNoneBtn" class="secondary" type="button">補正なし</button>
+        </div>
+        <div class="mini-note" id="imageNote">既定は明るさ0.95・コントラスト1.15・彩度1.10。白く飛んだ映像の輪郭を戻すための補正で、表示だけでなく認識（推論入力）にも同じ補正をかけます。</div>
       </div>
 
       <div class="panel">
@@ -149,6 +171,8 @@
             <li><b>誤検出が多い:</b> 検出信頼度を 0.45〜0.60 に上げます。NMS IoU は基本 0.45 のままで大丈夫です。</li>
             <li><b>接近警告が鳴りすぎる:</b> 接近警告しきい値（前車の幅比）を 0.52〜0.62 に上げます。鳴らない場合は 0.35〜0.42 に下げます。</li>
             <li><b>発進通知が鳴りにくい:</b> 発進通知しきい値を 0.07〜0.09 に下げます。誤通知が多い場合は 0.13〜0.17 に上げます。</li>
+            <li><b>映像が白っぽい:</b> 「映像調整」で明るさを下げ、コントラストを上げます。認識にも同じ補正が効きます。「白っぽさ補正に戻す」で既定に戻せます。</li>
+            <li><b>ズームが効かない:</b> カメラズーム非対応でもデジタルズームで補います。映像左下のバッジで方式と倍率を確認してください。</li>
             <li><b>おすすめ開始設定:</b> プリセット「かんたん」（画質1280×720、中央ズーム推論オン、検出信頼度0.30、推論周期450ms）から試してください。推論周期は推論時間込みの目標周期です。</li>
           </ul>
         </details>
@@ -214,6 +238,9 @@
 <script>
 (() => {
   const video = document.getElementById('video');
+  const videoWrap = document.getElementById('videoWrap');
+  const videoStage = document.getElementById('videoStage');
+  const zoomBadge = document.getElementById('zoomBadge');
   const overlay = document.getElementById('overlay');
   const ctx = overlay.getContext('2d');
   const statusBadge = document.getElementById('statusBadge');
@@ -235,6 +262,16 @@
   const zoomRange = document.getElementById('zoomRange');
   const zoomVal = document.getElementById('zoomVal');
   const zoomNote = document.getElementById('zoomNote');
+  const brightRange = document.getElementById('brightRange');
+  const contrastRange = document.getElementById('contrastRange');
+  const saturateRange = document.getElementById('saturateRange');
+  const brightVal = document.getElementById('brightVal');
+  const contrastVal = document.getElementById('contrastVal');
+  const saturateVal = document.getElementById('saturateVal');
+  const imageStateEl = document.getElementById('imageState');
+  const imageNote = document.getElementById('imageNote');
+  const imageFixBtn = document.getElementById('imageFixBtn');
+  const imageNoneBtn = document.getElementById('imageNoneBtn');
   const presetNote = document.getElementById('presetNote');
   const presetBtns = [...document.querySelectorAll('.preset-btn')];
   const inferTimeEl = document.getElementById('inferTime');
@@ -284,6 +321,7 @@
     stream:null, running:false, session:null, inferTimer:null, selectedCameraValue:'auto-environment',
     leadBox:null, lastLeadBox:null, stationaryFrames:0, lastWarnTs:0, lastMoveTs:0,
     leadMiss:0, lastLeadTs:0, wakeLock:null, inputFloat:null, preset:'easy',
+    cameraZoom:1, digitalZoom:1.5, zoomTimer:null, cameraTuningNote:'',
     off:document.createElement('canvas'), offCtx:null
   };
   state.off.width = inputSize;
@@ -291,7 +329,8 @@
   state.offCtx = state.off.getContext('2d', { willReadFrequently:true });
 
   const ORT_CDN_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
-  const SETTINGS_KEY = 'drivingAssistPwaSettingsV4';
+  const SETTINGS_KEY = 'drivingAssistPwaSettingsV5';
+  const IMAGE_DEFAULTS = { bright:'0.95', contrast:'1.15', saturate:'1.10' };
   const LEAD_COAST_MAX = 3; // 前車ロスト時に保持する推論回数
   let deferredPrompt = null;
 
@@ -306,6 +345,9 @@
   bindRange(nearRange, nearVal);
   bindRange(moveRange, moveVal);
   bindRange(zoomRange, zoomVal, '×');
+  bindRange(brightRange, brightVal);
+  bindRange(contrastRange, contrastVal);
+  bindRange(saturateRange, saturateVal);
 
   const PRESETS = {
     easy:    { label:'かんたん', quality:'1280x720', conf:'0.30', iou:'0.45', infer:'450', near:'0.45', move:'0.10', roi:true,  zoom:'1.5',
@@ -327,6 +369,25 @@
     nearVal.textContent = nearRange.value;
     moveVal.textContent = moveRange.value;
     zoomVal.textContent = zoomRange.value + '×';
+    brightVal.textContent = brightRange.value;
+    contrastVal.textContent = contrastRange.value;
+    saturateVal.textContent = saturateRange.value;
+  }
+  // --- 映像調整 ---
+  // 白っぽさは露出オーバーで輪郭が飛ぶ状態。明るさを少し下げ、コントラストと
+  // 彩度を少し上げると車の輪郭が戻りやすい。表示(CSS filter)と推論入力
+  // (canvasのctx.filter)の両方に同じ補正をかける。
+  function imageFilterString() {
+    return `brightness(${brightRange.value}) contrast(${contrastRange.value}) saturate(${saturateRange.value})`;
+  }
+  function applyImageFilter() {
+    video.style.filter = imageFilterString();
+    const isNone = parseFloat(brightRange.value) === 1 && parseFloat(contrastRange.value) === 1 && parseFloat(saturateRange.value) === 1;
+    imageStateEl.textContent = isNone ? '補正なし' : '補正中';
+  }
+  function setImageAdjust(bright, contrast, saturate) {
+    brightRange.value = bright; contrastRange.value = contrast; saturateRange.value = saturate;
+    syncRangeLabels(); applyImageFilter(); saveSettings();
   }
   async function applyPreset(name) {
     const pr = PRESETS[name];
@@ -364,6 +425,9 @@
       move: moveRange.value,
       roi: roiCheck.checked,
       zoom: zoomRange.value,
+      bright: brightRange.value,
+      contrast: contrastRange.value,
+      saturate: saturateRange.value,
       preset: state.preset
     };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
@@ -372,28 +436,32 @@
 
   function loadSettings() {
     try {
-      const rawV4 = localStorage.getItem(SETTINGS_KEY);
-      const rawLegacy = localStorage.getItem('drivingAssistPwaSettingsV3') || localStorage.getItem('drivingAssistPwaSettingsV2') || localStorage.getItem('drivingAssistPwaSettingsV1');
-      const raw = rawV4 || rawLegacy;
+      const rawV5 = localStorage.getItem(SETTINGS_KEY);
+      const rawV4 = localStorage.getItem('drivingAssistPwaSettingsV4');
+      const rawLegacy = rawV4 || localStorage.getItem('drivingAssistPwaSettingsV3') || localStorage.getItem('drivingAssistPwaSettingsV2') || localStorage.getItem('drivingAssistPwaSettingsV1');
+      const raw = rawV5 || rawLegacy;
       if (!raw) { updateQualityState(); settingsStateEl.textContent = '初期値'; return; }
       const s = JSON.parse(raw);
       if (s.modelPath != null) modelPathInput.value = s.modelPath;
       if (s.cameraValue != null) state.selectedCameraValue = s.cameraValue;
       if (s.quality != null) qualitySelect.value = s.quality;
-      if ((rawV4 || localStorage.getItem('drivingAssistPwaSettingsV3')) && s.conf != null) confRange.value = s.conf;
+      if ((rawV5 || rawV4 || localStorage.getItem('drivingAssistPwaSettingsV3')) && s.conf != null) confRange.value = s.conf;
       if (s.iou != null) iouRange.value = s.iou;
       if (s.infer != null) inferRange.value = s.infer;
       if (s.near != null) {
         // V3以前の接近しきい値は面積比。V4は幅比なので換算して引き継ぐ
-        nearRange.value = rawV4 ? s.near : Math.min(0.80, Math.max(0.20, Math.sqrt(parseFloat(s.near) || 0.28))).toFixed(2);
+        nearRange.value = (rawV5 || rawV4) ? s.near : Math.min(0.80, Math.max(0.20, Math.sqrt(parseFloat(s.near) || 0.28))).toFixed(2);
       }
       if (s.move != null) moveRange.value = s.move;
       if (s.roi != null) roiCheck.checked = !!s.roi;
       if (s.zoom != null) zoomRange.value = s.zoom;
+      if (s.bright != null) brightRange.value = s.bright;
+      if (s.contrast != null) contrastRange.value = s.contrast;
+      if (s.saturate != null) saturateRange.value = s.saturate;
       if (s.preset && PRESETS[s.preset]) markPreset(s.preset);
       updateQualityState();
       syncRangeLabels();
-      settingsStateEl.textContent = rawV4 ? '読込済み' : '旧設定から移行';
+      settingsStateEl.textContent = rawV5 ? '読込済み' : '旧設定から移行';
     } catch (e) { settingsStateEl.textContent = '読込失敗'; }
   }
 
@@ -410,7 +478,13 @@
     moveRange.value = '0.10';
     roiCheck.checked = true;
     zoomRange.value = '1.5';
+    brightRange.value = IMAGE_DEFAULTS.bright;
+    contrastRange.value = IMAGE_DEFAULTS.contrast;
+    saturateRange.value = IMAGE_DEFAULTS.saturate;
     markPreset('easy');
+    applyImageFilter();
+    updateZoomDisplay();
+    if (state.stream) applyZoom();
     updateQualityState();
     syncRangeLabels();
     settingsStateEl.textContent = 'リセット済み';
@@ -619,22 +693,31 @@
     return { scale, nw, nh, dx, dy };
   }
 
-  function getRoiRect(vw, vh) {
-    // 中央の正方形(高さいっぱい)を切り出す。16:9なら横の中央約56%をカバーし、
-    // リード車の選定領域(中央25%〜75%)を包含する。
-    const side = Math.min(vw, vh);
-    return { sx: Math.round((vw - side) / 2), sy: Math.round((vh - side) / 2), sw: side, sh: side };
+  function getCropRect(vw, vh) {
+    // 推論に使う切り出し範囲。デジタルズーム分だけ中央を狭く切り出すので、
+    // 表示の拡大と推論入力の拡大が一致し、前車がモデルに大きく映る。
+    const dz = Math.max(1, state.digitalZoom || 1);
+    if (roiCheck.checked) {
+      // 中央の正方形(高さいっぱい÷ズーム)を切り出す。
+      const side = Math.min(vw, vh) / dz;
+      return { sx: Math.round((vw - side) / 2), sy: Math.round((vh - side) / 2), sw: Math.round(side), sh: Math.round(side) };
+    }
+    const sw = Math.round(vw / dz), sh = Math.round(vh / dz);
+    return { sx: Math.round((vw - sw) / 2), sy: Math.round((vh - sh) / 2), sw, sh };
   }
 
   function prepareInput() {
     const vw = video.videoWidth, vh = video.videoHeight;
-    let sx = 0, sy = 0, sw = vw, sh = vh;
-    if (roiCheck.checked) ({ sx, sy, sw, sh } = getRoiRect(vw, vh));
+    const { sx, sy, sw, sh } = getCropRect(vw, vh);
     const { scale, nw, nh, dx, dy } = letterboxInfo(sw, sh, inputSize);
     // YOLOの学習時letterboxと同じ114グレーで埋める(黒だと分布がずれる)
+    if ('filter' in state.offCtx) state.offCtx.filter = 'none';
     state.offCtx.fillStyle = 'rgb(114,114,114)';
     state.offCtx.fillRect(0, 0, inputSize, inputSize);
+    // 表示と同じ映像補正を推論入力にもかける(白っぽさで飛んだ輪郭を戻す)
+    if ('filter' in state.offCtx) state.offCtx.filter = imageFilterString();
     state.offCtx.drawImage(video, sx, sy, sw, sh, dx, dy, nw, nh);
+    if ('filter' in state.offCtx) state.offCtx.filter = 'none';
     const { data } = state.offCtx.getImageData(0, 0, inputSize, inputSize);
     const area = inputSize * inputSize;
     if (!state.inputFloat || state.inputFloat.length !== 3 * area) state.inputFloat = new Float32Array(3 * area);
@@ -733,30 +816,31 @@
   }
 
   function draw(boxes, lead, coastBox) {
-    overlay.width = video.videoWidth;
-    overlay.height = video.videoHeight;
+    // 毎フレームwidthを代入するとcanvasがリセットされて重いので、変化時のみ
+    if (overlay.width !== video.videoWidth) overlay.width = video.videoWidth;
+    if (overlay.height !== video.videoHeight) overlay.height = video.videoHeight;
     ctx.clearRect(0, 0, overlay.width, overlay.height);
+    const lw = Math.max(2, overlay.width / 480); // 解像度によらず見える太さに
     ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 2;
-    if (roiCheck.checked) {
-      const r = getRoiRect(overlay.width, overlay.height);
-      ctx.strokeRect(r.sx, r.sy, r.sw, r.sh);
-    } else {
-      ctx.strokeRect(overlay.width*0.25, overlay.height*0.22, overlay.width*0.5, overlay.height*0.56);
-    }
+    ctx.lineWidth = lw;
+    const r = getCropRect(overlay.width, overlay.height);
+    ctx.strokeRect(r.sx, r.sy, r.sw, r.sh);
+    const fontPx = Math.max(14, Math.round(overlay.width / 64));
     for (const b of boxes) {
       ctx.strokeStyle = (lead === b) ? '#ef4444' : '#60a5fa';
-      ctx.lineWidth = (lead === b) ? 4 : 2;
+      ctx.lineWidth = (lead === b) ? lw * 2 : lw;
       ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
+      const label = `${b.label} ${(b.score*100).toFixed(0)}%`;
+      ctx.font = `${fontPx}px sans-serif`;
+      const tw = ctx.measureText(label).width + 12;
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      ctx.fillRect(b.x1, Math.max(0, b.y1 - 22), 140, 20);
+      ctx.fillRect(b.x1, Math.max(0, b.y1 - fontPx - 8), tw, fontPx + 6);
       ctx.fillStyle = '#fff';
-      ctx.font = '14px sans-serif';
-      ctx.fillText(`${b.label} ${(b.score*100).toFixed(0)}%`, b.x1 + 6, Math.max(14, b.y1 - 7));
+      ctx.fillText(label, b.x1 + 6, Math.max(fontPx, b.y1 - 7));
     }
     if (coastBox) {
       ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = lw * 1.5;
       ctx.setLineDash([8, 6]);
       ctx.strokeRect(coastBox.x1, coastBox.y1, coastBox.x2 - coastBox.x1, coastBox.y2 - coastBox.y1);
       ctx.setLineDash([]);
@@ -799,7 +883,10 @@
     leadLabelEl.textContent = `${lead.label} ${(lead.score*100).toFixed(0)}%`;
     // 近さは面積比ではなく幅比で見る。面積比0.28は車が画面を大きく占めるまで
     // 警告が出ず遅かった。幅比は距離にほぼ比例して直感的。
-    const widthRatio = (lead.x2 - lead.x1) / vw;
+    // ズームで見かけの幅が増える分を割り戻し、ズームを変えても
+    // 接近警告が出る距離の意味が変わらないようにする
+    const totalZoom = Math.max(1, (state.cameraZoom || 1) * (state.digitalZoom || 1));
+    const widthRatio = ((lead.x2 - lead.x1) / vw) / totalZoom;
     nearMetricEl.textContent = widthRatio.toFixed(3);
     const prev = state.lastLeadBox;
     const nowT = performance.now();
@@ -863,18 +950,73 @@
     }
   }
 
+  function updateZoomDisplay() {
+    // 表示はvideo+overlayを入れたstageごと拡大するので、ボックス位置はずれない
+    videoStage.style.transform = `scale(${state.digitalZoom})`;
+    const want = parseFloat(zoomRange.value) || 1;
+    const cz = state.cameraZoom || 1, dz = state.digitalZoom || 1;
+    const mode = cz > 1.01 && dz > 1.01 ? `カメラ${cz.toFixed(1)}×+デジタル${dz.toFixed(1)}×`
+               : cz > 1.01 ? 'カメラズーム'
+               : dz > 1.01 ? 'デジタルズーム' : 'ズームなし';
+    zoomBadge.textContent = `ズーム ${want.toFixed(1)}×（${mode}）`;
+  }
+  // カメラズームを試し、足りない分をデジタルズームで補って合計を希望倍率に合わせる。
+  // カメラズームが非対応・失敗・効いていない場合でもデジタル側で必ず効く。
   async function applyZoom() {
+    const want = parseFloat(zoomRange.value) || 1;
+    state.cameraZoom = 1;
     try {
       const track = state.stream && state.stream.getVideoTracks()[0];
-      if (!track || !track.getCapabilities) { zoomNote.textContent = 'このカメラはズーム非対応です。'; return; }
-      const cap = track.getCapabilities();
-      if (!cap.zoom) { zoomNote.textContent = 'このカメラはズーム非対応です。'; return; }
-      const want = parseFloat(zoomRange.value) || 1;
-      const zoom = Math.min(cap.zoom.max, Math.max(cap.zoom.min, want));
-      await track.applyConstraints({ advanced: [{ zoom }] });
-      zoomNote.textContent = `ズーム ${zoom.toFixed(1)}× を適用中（対応範囲 ${cap.zoom.min}〜${cap.zoom.max}×）。`;
+      const cap = track && track.getCapabilities ? track.getCapabilities() : null;
+      if (cap && cap.zoom) {
+        const target = Math.min(cap.zoom.max, Math.max(cap.zoom.min, want));
+        await track.applyConstraints({ advanced: [{ zoom: target }] });
+        const reported = track.getSettings ? track.getSettings().zoom : null;
+        // 設定値が確認できない場合は「効いていない」ものとしてデジタルで補う
+        // (二重ズームを避けるため、確認できた分だけカメラ側として数える)
+        state.cameraZoom = (typeof reported === 'number' && reported > 0) ? reported : 1;
+        if (state.cameraZoom === 1 && target > 1) {
+          try { await track.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }); } catch (e) {}
+        }
+      }
     } catch (e) {
-      zoomNote.textContent = 'ズーム適用に失敗しました（カメラはそのまま使えます）。';
+      state.cameraZoom = 1;
+    }
+    state.digitalZoom = Math.max(1, want / state.cameraZoom);
+    updateZoomDisplay();
+    const cz = state.cameraZoom, dz = state.digitalZoom;
+    zoomNote.textContent = cz > 1.01 && dz > 1.01
+      ? `カメラズーム${cz.toFixed(1)}×＋デジタルズーム${dz.toFixed(1)}×で合計${want.toFixed(1)}×を適用中です。`
+      : cz > 1.01 ? `カメラズーム${cz.toFixed(1)}×を適用中です。`
+      : dz > 1.01 ? `このカメラではカメラズームが使えないため、デジタルズーム${dz.toFixed(1)}×で表示と認識の両方を拡大しています。`
+      : 'ズームなしで表示しています。';
+  }
+  // 白っぽさの根本対策: 使えるカメラでは露出・ホワイトバランスを連続オートにし、
+  // 露出補正で少し暗めに寄せる(白く飛んだ部分は後段の補正では戻らないため)。
+  // 各項目は個別に試し、失敗しても他に影響させない。
+  async function applyCameraTuning() {
+    const notes = [];
+    try {
+      const track = state.stream && state.stream.getVideoTracks()[0];
+      const cap = track && track.getCapabilities ? track.getCapabilities() : null;
+      if (!cap) { imageNote.dataset.camera = ''; return; }
+      const tries = [];
+      if (Array.isArray(cap.exposureMode) && cap.exposureMode.includes('continuous')) tries.push([{ exposureMode:'continuous' }, '露出オート']);
+      if (Array.isArray(cap.whiteBalanceMode) && cap.whiteBalanceMode.includes('continuous')) tries.push([{ whiteBalanceMode:'continuous' }, 'WBオート']);
+      if (cap.exposureCompensation) {
+        const ev = Math.min(cap.exposureCompensation.max, Math.max(cap.exposureCompensation.min, -0.5));
+        tries.push([{ exposureCompensation: ev }, `露出補正${ev}`]);
+      }
+      for (const [constraint, label] of tries) {
+        try { await track.applyConstraints({ advanced: [constraint] }); notes.push(label); } catch (e) {}
+      }
+    } catch (e) {}
+    state.cameraTuningNote = notes.length ? `カメラ側: ${notes.join('・')}を適用中。` : '';
+    imageNote.textContent = '既定は明るさ0.95・コントラスト1.15・彩度1.10。白く飛んだ映像の輪郭を戻すための補正で、表示だけでなく認識（推論入力）にも同じ補正をかけます。' + state.cameraTuningNote;
+  }
+  function syncVideoAspect() {
+    if (video.videoWidth && video.videoHeight) {
+      videoWrap.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
     }
   }
 
@@ -885,6 +1027,10 @@
       video.srcObject = stream;
       state.stream = stream;
       await video.play();
+      syncVideoAspect();
+      // カメラ/画質が変わると座標系が変わるので追跡をリセット
+      state.lastLeadBox = null; state.lastLeadTs = 0; state.stationaryFrames = 0; state.leadMiss = 0;
+      await applyCameraTuning();
       await applyZoom();
       updateQualityState(video.videoWidth, video.videoHeight);
       cameraStateEl.textContent = '使用中';
@@ -932,7 +1078,7 @@
     installBtn.style.display = 'none';
   });
 
-  [modelPathInput, cameraSelect, qualitySelect, confRange, iouRange, inferRange, nearRange, moveRange, roiCheck, zoomRange].forEach(el => {
+  [modelPathInput, cameraSelect, qualitySelect, confRange, iouRange, inferRange, nearRange, moveRange, roiCheck, zoomRange, brightRange, contrastRange, saturateRange].forEach(el => {
     el.addEventListener('change', saveSettings);
     el.addEventListener('input', saveSettings);
   });
@@ -942,7 +1088,22 @@
     saveSettings();
     if (state.stream) await startCamera();
   });
-  zoomRange.addEventListener('change', () => { if (state.stream) applyZoom(); });
+  // ズームはスライダー操作で即時反映する。まずデジタル側で見た目を合わせ、
+  // カメラズームの再適用は少し遅らせて合計倍率を整える。
+  zoomRange.addEventListener('input', () => {
+    const want = parseFloat(zoomRange.value) || 1;
+    state.digitalZoom = Math.max(1, want / (state.cameraZoom || 1));
+    updateZoomDisplay();
+    if (state.stream) {
+      clearTimeout(state.zoomTimer);
+      state.zoomTimer = setTimeout(applyZoom, 350);
+    }
+  });
+  [brightRange, contrastRange, saturateRange].forEach(el => el.addEventListener('input', applyImageFilter));
+  imageFixBtn.addEventListener('click', () => setImageAdjust(IMAGE_DEFAULTS.bright, IMAGE_DEFAULTS.contrast, IMAGE_DEFAULTS.saturate));
+  imageNoneBtn.addEventListener('click', () => setImageAdjust('1', '1', '1'));
+  video.addEventListener('loadedmetadata', syncVideoAspect);
+  video.addEventListener('resize', syncVideoAspect);
   refreshCamerasBtn.addEventListener('click', async () => { await refreshCameraList({ requestPermission:true }); saveSettings(); });
   prefetchBtn.addEventListener('click', prefetchAssets);
   fullscreenBtn.addEventListener('click', toggleFullscreen);
@@ -980,6 +1141,9 @@
   window.addEventListener('beforeunload', () => { saveSettings(); stopAll(); });
 
   loadSettings();
+  applyImageFilter();
+  state.digitalZoom = Math.max(1, parseFloat(zoomRange.value) || 1);
+  updateZoomDisplay();
   cameraSelect.value = state.selectedCameraValue || 'auto-environment';
   updateQualityState();
   updateOnlineState();
