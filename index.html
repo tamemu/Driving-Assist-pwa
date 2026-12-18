@@ -15,7 +15,7 @@
     .sub { color:var(--muted); font-size:.92rem; line-height:1.45; }
     .video-wrap { position:relative; background:#000; aspect-ratio:16/9; width:100%; overflow:hidden; border-radius:14px; }
     video, canvas.overlay { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-    .status-badge { position:absolute; left:10px; top:10px; z-index:5; padding:8px 10px; border-radius:999px; font-size:.85rem; font-weight:700; background:rgba(0,0,0,.55); backdrop-filter:blur(6px); border:1px solid rgba(255,255,255,.15); }
+    .status-badge { position:absolute; left:10px; top:10px; z-index:5; padding:12px 16px; border-radius:999px; font-size:1.15rem; font-weight:700; background:rgba(0,0,0,.55); backdrop-filter:blur(6px); border:1px solid rgba(255,255,255,.15); }
     .status-ok { color:#d1fae5; } .status-warn { color:#fde68a; } .status-danger { color:#fecaca; }
     .grid { display:grid; grid-template-columns:1fr; gap:12px; padding:12px; }
     @media (min-width:920px){ .grid-2 { grid-template-columns:1.2fr .8fr; } }
@@ -40,6 +40,14 @@
     details { margin-top:4px; }
     summary { cursor:pointer; font-weight:700; color:var(--accent); padding:6px 0; }
     .memo-list { margin:8px 0 0; padding-left:1.2em; color:var(--muted); font-size:.88rem; line-height:1.55; }
+    .big-start { display:grid; grid-template-columns:2fr 1fr; gap:10px; }
+    .big-start button { padding:20px 14px; font-size:1.25rem; border-radius:16px; }
+    .presets { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:10px; }
+    .presets button { background:linear-gradient(180deg,#334155,#1f2937); padding:14px 8px; }
+    .presets button.active { background:linear-gradient(180deg,#0d9488,#0f766e); outline:2px solid rgba(45,212,191,.6); }
+    .preset-note { margin-top:8px; color:var(--muted); font-size:.86rem; line-height:1.45; }
+    details.panel > .panel { margin-top:10px; }
+    details.panel > summary { font-size:1rem; }
   </style>
 
   <link rel="manifest" href="manifest.json">
@@ -69,17 +77,31 @@
     </div>
     <div class="controls">
       <div class="panel">
-        <div class="buttons">
-          <button id="startBtn">開始</button>
+        <div class="big-start">
+          <button id="startBtn">▶ 開始</button>
           <button id="stopBtn" class="secondary" disabled>停止</button>
-          <button id="warnTestBtn" class="warn">警告音テスト</button>
-          <button id="moveTestBtn" class="secondary">発進通知テスト</button>
-          <button id="prefetchBtn" class="secondary">モデル事前取得</button>
-          <button id="fullscreenBtn" class="secondary">全画面</button>
-          <button id="installBtn" class="secondary" style="display:none;">ホーム画面に追加</button>
-          <button id="resetSettingsBtn" class="secondary">設定リセット</button>
         </div>
+        <div class="presets" role="group" aria-label="おすすめ設定">
+          <button type="button" class="preset-btn active" data-preset="easy">かんたん</button>
+          <button type="button" class="preset-btn" data-preset="precise">高精度</button>
+          <button type="button" class="preset-btn" data-preset="light">軽量</button>
+        </div>
+        <div class="preset-note" id="presetNote">迷ったら「かんたん」のまま開始してください。重い・熱い場合は「軽量」、前車を見失いやすい場合は「高精度」を試してください。</div>
+        <details>
+          <summary>その他の操作</summary>
+          <div class="buttons" style="margin-top:8px;">
+            <button id="warnTestBtn" class="warn">警告音テスト</button>
+            <button id="moveTestBtn" class="secondary">発進通知テスト</button>
+            <button id="prefetchBtn" class="secondary">モデル事前取得</button>
+            <button id="fullscreenBtn" class="secondary">全画面</button>
+            <button id="installBtn" class="secondary" style="display:none;">ホーム画面に追加</button>
+            <button id="resetSettingsBtn" class="secondary">設定リセット</button>
+          </div>
+        </details>
       </div>
+
+      <details class="panel" id="advancedPanel">
+        <summary>詳細設定・状態（通常は触らなくてOK）</summary>
 
       <div class="panel">
         <div class="row">
@@ -107,24 +129,27 @@
           <option value="1280x720" selected>標準 1280×720</option>
           <option value="1920x1080">高画質 1920×1080</option>
         </select>
-        <div class="mini-note">動きが重い場合は「最軽量」→「推論間隔を長く」→「検出信頼度を少し下げる」の順で調整してください。</div>
+        <div class="mini-note">動きが重い場合はプリセット「軽量」を選んでください。</div>
         <div class="row" style="margin-top:10px;">
           <label for="roiCheck">中央ズーム推論（前車検出を強化）</label>
           <input type="checkbox" id="roiCheck" checked style="width:auto; transform:scale(1.35); justify-self:end;" />
         </div>
         <div class="mini-note">画面中央を切り出して拡大推論します。前走車がモデルに大きく映り、検出率が上がります。画面端の車を検出したい場合はオフにしてください。</div>
+        <div class="row" style="margin-top:10px;"><label for="zoomRange">カメラズーム（超広角対策）</label><span class="value" id="zoomVal">1.5×</span></div>
+        <input id="zoomRange" type="range" min="1" max="3" step="0.1" value="1.5" />
+        <div class="mini-note" id="zoomNote">対応カメラでのみ有効です。超広角レンズで前車が小さく映る場合に大きく映します。</div>
       </div>
 
       <div class="panel">
         <details>
           <summary>調整メモを開く</summary>
           <ul class="memo-list">
-            <li><b>重くてカクつく:</b> 画質を「最軽量 320×180」にして、推論間隔を 900〜1500ms に上げます。</li>
-            <li><b>前の車を見つけにくい:</b> 「中央ズーム推論」をオンのまま、検出信頼度を 0.35 から 0.25〜0.30 へ少し下げます。下げすぎると誤検出が増えます。</li>
+            <li><b>重くてカクつく:</b> まずプリセット「軽量」を選んでください。それでも重い場合は画質「最軽量 320×180」、推論周期 900〜1500ms にします。</li>
+            <li><b>前の車を見つけにくい:</b> 「中央ズーム推論」をオンのまま、プリセット「高精度」を選ぶか、検出信頼度を 0.30 から 0.22〜0.27 へ少し下げます。下げすぎると誤検出が増えます。</li>
             <li><b>誤検出が多い:</b> 検出信頼度を 0.45〜0.60 に上げます。NMS IoU は基本 0.45 のままで大丈夫です。</li>
-            <li><b>接近警告が鳴りすぎる:</b> 接近警告しきい値を 0.30〜0.40 に上げます。鳴らない場合は 0.20〜0.27 に下げます。</li>
-            <li><b>発進通知が鳴りにくい:</b> 発進通知しきい値を 0.08〜0.10 に下げます。誤通知が多い場合は 0.14〜0.18 に上げます。</li>
-            <li><b>おすすめ開始設定:</b> 画質「標準 1280×720」、中央ズーム推論オン、検出信頼度 0.35、NMS IoU 0.45、推論間隔 700ms（backend が webgpu なら 400ms）から試してください。</li>
+            <li><b>接近警告が鳴りすぎる:</b> 接近警告しきい値（前車の幅比）を 0.52〜0.62 に上げます。鳴らない場合は 0.35〜0.42 に下げます。</li>
+            <li><b>発進通知が鳴りにくい:</b> 発進通知しきい値を 0.07〜0.09 に下げます。誤通知が多い場合は 0.13〜0.17 に上げます。</li>
+            <li><b>おすすめ開始設定:</b> プリセット「かんたん」（画質1280×720、中央ズーム推論オン、検出信頼度0.30、推論周期450ms）から試してください。推論周期は推論時間込みの目標周期です。</li>
           </ul>
         </details>
       </div>
@@ -147,19 +172,19 @@
       </div>
 
       <div class="panel">
-        <div class="row"><label for="confRange">検出信頼度</label><span class="value" id="confVal">0.35</span></div>
-        <input id="confRange" type="range" min="0.15" max="0.90" step="0.01" value="0.35" />
+        <div class="row"><label for="confRange">検出信頼度</label><span class="value" id="confVal">0.30</span></div>
+        <input id="confRange" type="range" min="0.15" max="0.90" step="0.01" value="0.30" />
         <div class="row"><label for="iouRange">NMS IoU</label><span class="value" id="iouVal">0.45</span></div>
         <input id="iouRange" type="range" min="0.20" max="0.80" step="0.01" value="0.45" />
-        <div class="row"><label for="inferRange">推論間隔</label><span class="value" id="inferVal">700 ms</span></div>
-        <input id="inferRange" type="range" min="250" max="1500" step="50" value="700" />
+        <div class="row"><label for="inferRange">推論周期（推論時間込み）</label><span class="value" id="inferVal">450 ms</span></div>
+        <input id="inferRange" type="range" min="200" max="1500" step="50" value="450" />
       </div>
 
       <div class="panel">
-        <div class="row"><label for="nearRange">接近警告しきい値</label><span class="value" id="nearVal">0.28</span></div>
-        <input id="nearRange" type="range" min="0.10" max="0.55" step="0.01" value="0.28" />
-        <div class="row"><label for="moveRange">発進通知しきい値</label><span class="value" id="moveVal">0.12</span></div>
-        <input id="moveRange" type="range" min="0.03" max="0.35" step="0.01" value="0.12" />
+        <div class="row"><label for="nearRange">接近警告しきい値（前車の幅比）</label><span class="value" id="nearVal">0.45</span></div>
+        <input id="nearRange" type="range" min="0.20" max="0.80" step="0.01" value="0.45" />
+        <div class="row"><label for="moveRange">発進通知しきい値</label><span class="value" id="moveVal">0.10</span></div>
+        <input id="moveRange" type="range" min="0.03" max="0.35" step="0.01" value="0.10" />
       </div>
 
       <div class="panel">
@@ -169,12 +194,13 @@
         <div class="kv"><div class="k">推論時間</div><div class="v" id="inferTime">-</div></div>
         <div class="kv"><div class="k">画面スリープ防止</div><div class="v" id="wakeState">-</div></div>
         <div class="kv"><div class="k">前車ラベル</div><div class="v" id="leadLabel">-</div></div>
-        <div class="kv"><div class="k">近さ指標</div><div class="v" id="nearMetric">-</div></div>
+        <div class="kv"><div class="k">近さ指標（幅比）</div><div class="v" id="nearMetric">-</div></div>
         <div class="kv"><div class="k">発進指標</div><div class="v" id="moveMetric">-</div></div>
         <div class="kv"><div class="k">失敗理由</div><div class="v mono" id="failReason">-</div></div>
         <div class="kv"><div class="k">Service Worker</div><div class="v" id="swState">未登録</div></div>
         <div class="kv"><div class="k">保存設定</div><div class="v" id="settingsState">未保存</div></div>
       </div>
+      </details>
     </div>
   </div>
 
@@ -206,6 +232,11 @@
   const qualityStateEl = document.getElementById('qualityState');
   const modelPathInput = document.getElementById('modelPath');
   const roiCheck = document.getElementById('roiCheck');
+  const zoomRange = document.getElementById('zoomRange');
+  const zoomVal = document.getElementById('zoomVal');
+  const zoomNote = document.getElementById('zoomNote');
+  const presetNote = document.getElementById('presetNote');
+  const presetBtns = [...document.querySelectorAll('.preset-btn')];
   const inferTimeEl = document.getElementById('inferTime');
   const wakeStateEl = document.getElementById('wakeState');
 
@@ -247,11 +278,12 @@
     "microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"
   ];
   const vehicleClasses = new Set(["car","motorcycle","bus","truck"]);
+  const vehicleClassIds = [2, 3, 5, 7]; // COCO: car, motorcycle, bus, truck
   const inputSize = 640;
   const state = {
     stream:null, running:false, session:null, inferTimer:null, selectedCameraValue:'auto-environment',
     leadBox:null, lastLeadBox:null, stationaryFrames:0, lastWarnTs:0, lastMoveTs:0,
-    leadMiss:0, lastLeadTs:0, wakeLock:null,
+    leadMiss:0, lastLeadTs:0, wakeLock:null, inputFloat:null, preset:'easy',
     off:document.createElement('canvas'), offCtx:null
   };
   state.off.width = inputSize;
@@ -259,7 +291,7 @@
   state.offCtx = state.off.getContext('2d', { willReadFrequently:true });
 
   const ORT_CDN_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
-  const SETTINGS_KEY = 'drivingAssistPwaSettingsV3';
+  const SETTINGS_KEY = 'drivingAssistPwaSettingsV4';
   const LEAD_COAST_MAX = 3; // 前車ロスト時に保持する推論回数
   let deferredPrompt = null;
 
@@ -273,6 +305,42 @@
   bindRange(inferRange, inferVal, ' ms');
   bindRange(nearRange, nearVal);
   bindRange(moveRange, moveVal);
+  bindRange(zoomRange, zoomVal, '×');
+
+  const PRESETS = {
+    easy:    { label:'かんたん', quality:'1280x720', conf:'0.30', iou:'0.45', infer:'450', near:'0.45', move:'0.10', roi:true,  zoom:'1.5',
+               note:'迷ったら「かんたん」のまま開始してください。重い・熱い場合は「軽量」、前車を見失いやすい場合は「高精度」を試してください。' },
+    precise: { label:'高精度',   quality:'1280x720', conf:'0.25', iou:'0.45', infer:'350', near:'0.42', move:'0.08', roi:true,  zoom:'1.8',
+               note:'「高精度」: 信頼度を下げて推論周期を短くし、前車を見失いにくくします。誤検出や発熱が増えたら「かんたん」に戻してください。' },
+    light:   { label:'軽量',     quality:'640x360',  conf:'0.32', iou:'0.45', infer:'700', near:'0.48', move:'0.12', roi:true,  zoom:'1.5',
+               note:'「軽量」: 画質と推論周期を落として発熱・カクつきを抑えます。遠くの前車は検出しにくくなります。' }
+  };
+  function markPreset(name) {
+    state.preset = name;
+    presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === name));
+    if (PRESETS[name]) presetNote.textContent = PRESETS[name].note;
+  }
+  function syncRangeLabels() {
+    confVal.textContent = confRange.value;
+    iouVal.textContent = iouRange.value;
+    inferVal.textContent = inferRange.value + ' ms';
+    nearVal.textContent = nearRange.value;
+    moveVal.textContent = moveRange.value;
+    zoomVal.textContent = zoomRange.value + '×';
+  }
+  async function applyPreset(name) {
+    const pr = PRESETS[name];
+    if (!pr) return;
+    const qualityChanged = qualitySelect.value !== pr.quality;
+    qualitySelect.value = pr.quality;
+    confRange.value = pr.conf; iouRange.value = pr.iou; inferRange.value = pr.infer;
+    nearRange.value = pr.near; moveRange.value = pr.move; roiCheck.checked = pr.roi;
+    zoomRange.value = pr.zoom;
+    markPreset(name); syncRangeLabels(); updateQualityState(); saveSettings();
+    if (state.stream && qualityChanged) await startCamera();
+    else if (state.stream) await applyZoom();
+  }
+  presetBtns.forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
 
   function setStatus(text, kind='ok') {
     statusBadge.textContent = text;
@@ -294,7 +362,9 @@
       infer: inferRange.value,
       near: nearRange.value,
       move: moveRange.value,
-      roi: roiCheck.checked
+      roi: roiCheck.checked,
+      zoom: zoomRange.value,
+      preset: state.preset
     };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
     settingsStateEl.textContent = '保存済み';
@@ -302,27 +372,28 @@
 
   function loadSettings() {
     try {
-      const rawV3 = localStorage.getItem(SETTINGS_KEY);
-      const rawLegacy = localStorage.getItem('drivingAssistPwaSettingsV2') || localStorage.getItem('drivingAssistPwaSettingsV1');
-      const raw = rawV3 || rawLegacy;
+      const rawV4 = localStorage.getItem(SETTINGS_KEY);
+      const rawLegacy = localStorage.getItem('drivingAssistPwaSettingsV3') || localStorage.getItem('drivingAssistPwaSettingsV2') || localStorage.getItem('drivingAssistPwaSettingsV1');
+      const raw = rawV4 || rawLegacy;
       if (!raw) { updateQualityState(); settingsStateEl.textContent = '初期値'; return; }
       const s = JSON.parse(raw);
       if (s.modelPath != null) modelPathInput.value = s.modelPath;
       if (s.cameraValue != null) state.selectedCameraValue = s.cameraValue;
       if (s.quality != null) qualitySelect.value = s.quality;
-      if (rawV3 && s.conf != null) confRange.value = s.conf; // 旧設定の高い信頼度(0.45)は引き継がず新既定0.35を使う
+      if ((rawV4 || localStorage.getItem('drivingAssistPwaSettingsV3')) && s.conf != null) confRange.value = s.conf;
       if (s.iou != null) iouRange.value = s.iou;
       if (s.infer != null) inferRange.value = s.infer;
-      if (s.near != null) nearRange.value = s.near;
+      if (s.near != null) {
+        // V3以前の接近しきい値は面積比。V4は幅比なので換算して引き継ぐ
+        nearRange.value = rawV4 ? s.near : Math.min(0.80, Math.max(0.20, Math.sqrt(parseFloat(s.near) || 0.28))).toFixed(2);
+      }
       if (s.move != null) moveRange.value = s.move;
       if (s.roi != null) roiCheck.checked = !!s.roi;
+      if (s.zoom != null) zoomRange.value = s.zoom;
+      if (s.preset && PRESETS[s.preset]) markPreset(s.preset);
       updateQualityState();
-      confVal.textContent = confRange.value;
-      iouVal.textContent = iouRange.value;
-      inferVal.textContent = inferRange.value + ' ms';
-      nearVal.textContent = nearRange.value;
-      moveVal.textContent = moveRange.value;
-      settingsStateEl.textContent = rawV3 ? '読込済み' : '旧設定から移行';
+      syncRangeLabels();
+      settingsStateEl.textContent = rawV4 ? '読込済み' : '旧設定から移行';
     } catch (e) { settingsStateEl.textContent = '読込失敗'; }
   }
 
@@ -332,18 +403,16 @@
     cameraSelect.value = 'auto-environment';
     state.selectedCameraValue = 'auto-environment';
     qualitySelect.value = '1280x720';
-    confRange.value = '0.35';
+    confRange.value = '0.30';
     iouRange.value = '0.45';
-    inferRange.value = '700';
-    nearRange.value = '0.28';
-    moveRange.value = '0.12';
+    inferRange.value = '450';
+    nearRange.value = '0.45';
+    moveRange.value = '0.10';
     roiCheck.checked = true;
+    zoomRange.value = '1.5';
+    markPreset('easy');
     updateQualityState();
-    confVal.textContent = confRange.value;
-    iouVal.textContent = iouRange.value;
-    inferVal.textContent = inferRange.value + ' ms';
-    nearVal.textContent = nearRange.value;
-    moveVal.textContent = moveRange.value;
+    syncRangeLabels();
     settingsStateEl.textContent = 'リセット済み';
   }
 
@@ -396,7 +465,7 @@
   function buildVideoConstraint() {
     const selected = cameraSelect.value || 'auto-environment';
     const [w, h] = (qualitySelect.value || '1280x720').split('x').map(v => parseInt(v, 10));
-    const base = { width:{ ideal:w }, height:{ ideal:h } };
+    const base = { width:{ ideal:w }, height:{ ideal:h }, frameRate:{ ideal:30, max:30 } };
     updateQualityState();
     if (selected.startsWith('device:')) {
       return { ...base, deviceId:{ exact:selected.replace('device:', '') } };
@@ -476,8 +545,8 @@
       osc.onended = () => { osc.disconnect(); gain.disconnect(); };
     } catch (e) {}
   }
-  function warnBeep(){ tone(880, 220, 'square'); setTimeout(() => tone(660, 180, 'square'), 120); }
-  function moveBeep(){ tone(1040, 120, 'sine'); setTimeout(() => tone(1320, 160, 'sine'), 130); }
+  function warnBeep(){ tone(880, 220, 'square'); setTimeout(() => tone(660, 180, 'square'), 120); try { navigator.vibrate && navigator.vibrate([120,60,120]); } catch(e){} }
+  function moveBeep(){ tone(1040, 120, 'sine'); setTimeout(() => tone(1320, 160, 'sine'), 130); try { navigator.vibrate && navigator.vibrate(80); } catch(e){} }
 
   async function requestWakeLock() {
     if (!('wakeLock' in navigator)) { wakeStateEl.textContent = '非対応'; return; }
@@ -562,17 +631,19 @@
     let sx = 0, sy = 0, sw = vw, sh = vh;
     if (roiCheck.checked) ({ sx, sy, sw, sh } = getRoiRect(vw, vh));
     const { scale, nw, nh, dx, dy } = letterboxInfo(sw, sh, inputSize);
-    state.offCtx.fillStyle = 'black';
+    // YOLOの学習時letterboxと同じ114グレーで埋める(黒だと分布がずれる)
+    state.offCtx.fillStyle = 'rgb(114,114,114)';
     state.offCtx.fillRect(0, 0, inputSize, inputSize);
     state.offCtx.drawImage(video, sx, sy, sw, sh, dx, dy, nw, nh);
-    const imageData = state.offCtx.getImageData(0, 0, inputSize, inputSize);
-    const { data } = imageData;
-    const float = new Float32Array(1 * 3 * inputSize * inputSize);
+    const { data } = state.offCtx.getImageData(0, 0, inputSize, inputSize);
     const area = inputSize * inputSize;
-    for (let i = 0; i < area; i++) {
-      float[i] = data[i * 4] / 255.0;
-      float[i + area] = data[i * 4 + 1] / 255.0;
-      float[i + area * 2] = data[i * 4 + 2] / 255.0;
+    if (!state.inputFloat || state.inputFloat.length !== 3 * area) state.inputFloat = new Float32Array(3 * area);
+    const float = state.inputFloat;
+    const inv255 = 1 / 255;
+    for (let i = 0, j = 0; i < area; i++, j += 4) {
+      float[i] = data[j] * inv255;
+      float[i + area] = data[j + 1] * inv255;
+      float[i + area * 2] = data[j + 2] * inv255;
     }
     return { tensor:new ort.Tensor('float32', float, [1,3,inputSize,inputSize]), meta:{ scale,nw,nh,dx,dy,sx,sy,sw,sh,vw,vh } };
   }
@@ -610,14 +681,15 @@
     else { throw new Error('想定外の出力shape: ' + JSON.stringify(dims)); }
     const boxes = [];
     for (let r = 0; r < rows; r++) {
+      // 車両クラス内の最良スコアで判定する。全クラス最良が非車両でも、
+      // 車両スコアが高ければ前車候補として拾う(従来はここで捨てていた)。
       let bestClass = -1, bestScore = 0;
-      for (let c = 4; c < 84; c++) {
-        const score = getVal(r, c);
-        if (score > bestScore) { bestScore = score; bestClass = c - 4; }
+      for (const cid of vehicleClassIds) {
+        const score = getVal(r, 4 + cid);
+        if (score > bestScore) { bestScore = score; bestClass = cid; }
       }
       if (bestScore < floorThr) continue;
       const label = labels[bestClass] || String(bestClass);
-      if (!vehicleClasses.has(label)) continue;
       const cx = getVal(r,0), cy = getVal(r,1), w = getVal(r,2), h = getVal(r,3);
       let x1 = cx - w / 2, y1 = cy - h / 2, x2 = cx + w / 2, y2 = cy + h / 2;
       // モデル座標 → 切り出し領域座標 → フル映像座標
@@ -638,13 +710,14 @@
   }
 
   function pickLeadVehicle(boxes, vw, vh) {
-    const cx = vw / 2, cy = vh * 0.58;
+    const cx = vw / 2;
     const candidates = boxes.map(b => {
-      const bx = (b.x1 + b.x2) / 2, by = (b.y1 + b.y2) / 2;
-      const area = (b.x2 - b.x1) * (b.y2 - b.y1) / (vw * vh);
-      const dist = Math.hypot((bx - cx) / vw, (by - cy) / vh);
-      return { ...b, pickScore: area * 1.8 - dist };
-    }).filter(b => ((b.x1 + b.x2) / 2) > vw * 0.25 && ((b.x1 + b.x2) / 2) < vw * 0.75);
+      const bx = (b.x1 + b.x2) / 2;
+      const widthRatio = (b.x2 - b.x1) / vw;       // 近い車ほど大きい=前車らしい
+      const bottomRatio = b.y2 / vh;               // 下端が下にあるほど自車に近い
+      const distX = Math.abs(bx - cx) / vw;        // 中央からのずれ
+      return { ...b, pickScore: widthRatio * 2.2 + bottomRatio * 0.35 + b.score * 0.3 - distX * 0.9 };
+    }).filter(b => ((b.x1 + b.x2) / 2) > vw * 0.18 && ((b.x1 + b.x2) / 2) < vw * 0.82);
     if (!candidates.length) return null;
     // 前フレームのリード車と重なる候補があれば、同一車両として優先(乗り移り防止)
     if (state.lastLeadBox) {
@@ -690,6 +763,19 @@
     }
   }
 
+  // 前回リード車と重なる場合は座標をEMA平滑化し、検出ジッターによる
+  // 誤った移動判定・警告のちらつきを抑える。lead自体を書き換えるので描画にも反映される。
+  function smoothLeadBox(lead) {
+    const prev = state.lastLeadBox;
+    if (!lead || !prev || iou(lead, prev) < 0.1) return lead;
+    const a = 0.55;
+    lead.x1 = prev.x1 + (lead.x1 - prev.x1) * a;
+    lead.y1 = prev.y1 + (lead.y1 - prev.y1) * a;
+    lead.x2 = prev.x2 + (lead.x2 - prev.x2) * a;
+    lead.y2 = prev.y2 + (lead.y2 - prev.y2) * a;
+    return lead;
+  }
+
   function updateAlerts(lead, vw, vh) {
     if (!lead) {
       // 一瞬の検出抜けでは追跡をリセットせず、数回分は前回位置を保持する
@@ -711,8 +797,10 @@
     }
     state.leadMiss = 0;
     leadLabelEl.textContent = `${lead.label} ${(lead.score*100).toFixed(0)}%`;
-    const areaRatio = ((lead.x2 - lead.x1) * (lead.y2 - lead.y1)) / (vw * vh);
-    nearMetricEl.textContent = areaRatio.toFixed(3);
+    // 近さは面積比ではなく幅比で見る。面積比0.28は車が画面を大きく占めるまで
+    // 警告が出ず遅かった。幅比は距離にほぼ比例して直感的。
+    const widthRatio = (lead.x2 - lead.x1) / vw;
+    nearMetricEl.textContent = widthRatio.toFixed(3);
     const prev = state.lastLeadBox;
     const nowT = performance.now();
     let movement = 0;
@@ -722,16 +810,20 @@
       const dist = Math.hypot(cx2 - cx1, cy2 - cy1);
       const size = Math.max(1, (lead.x2 - lead.x1 + lead.y2 - lead.y1) / 2);
       const dt = Math.max(50, nowT - state.lastLeadTs);
-      movement = (dist / size) * (700 / dt); // 700ms基準に時間正規化(推論間隔を変えても閾値の意味が変わらない)
+      const centerMove = dist / size;
+      // 前車が発進して離れると中心はあまり動かず「縮小」する。縮小率も発進信号にする。
+      const prevW = Math.max(1, prev.x2 - prev.x1);
+      const shrink = Math.max(0, (prevW - (lead.x2 - lead.x1)) / prevW);
+      movement = (centerMove + shrink * 1.2) * (450 / dt); // 450ms基準に時間正規化
     }
     state.lastLeadTs = nowT;
     moveMetricEl.textContent = movement.toFixed(3);
     const now = Date.now();
-    if (areaRatio >= parseFloat(nearRange.value)) {
+    if (widthRatio >= parseFloat(nearRange.value)) {
       setStatus('近接警告', 'danger');
       if (now - state.lastWarnTs > 1600) { warnBeep(); state.lastWarnTs = now; }
     } else { setStatus('監視中', 'ok'); }
-    if (movement < 0.04 && areaRatio > 0.05) state.stationaryFrames += 1;
+    if (movement < 0.035 && widthRatio > 0.18) state.stationaryFrames += 1;
     else if (movement > parseFloat(moveRange.value)) {
       if (state.stationaryFrames >= 3 && now - state.lastMoveTs > 2200) {
         moveBeep(); state.lastMoveTs = now; setStatus('前走車が発進', 'warn');
@@ -743,17 +835,18 @@
 
   async function runInferenceLoop() {
     if (!state.running || !state.session) return;
+    const loopStart = performance.now();
     try {
       if (video.readyState >= 2) {
         const { tensor, meta } = prepareInput();
         const inputName = state.session.inputNames[0];
         const t0 = performance.now();
         const outputs = await state.session.run({ [inputName]: tensor });
-        inferTimeEl.textContent = Math.round(performance.now() - t0) + ' ms';
+        inferTimeEl.textContent = Math.round(performance.now() - t0) + ' ms（目標周期 ' + inferRange.value + ' ms）';
         const firstName = state.session.outputNames[0];
         const out = outputs[firstName];
         const boxes = parseOutput(out, meta);
-        const lead = pickLeadVehicle(boxes, video.videoWidth, video.videoHeight);
+        const lead = smoothLeadBox(pickLeadVehicle(boxes, video.videoWidth, video.videoHeight));
         const coastBox = (!lead && state.lastLeadBox && state.leadMiss < LEAD_COAST_MAX) ? state.lastLeadBox : null;
         draw(boxes, lead, coastBox);
         updateAlerts(lead, video.videoWidth, video.videoHeight);
@@ -762,7 +855,26 @@
       setFail('推論失敗: ' + (e?.message || String(e)));
       setStatus('推論エラー', 'danger');
     } finally {
-      state.inferTimer = setTimeout(runInferenceLoop, parseInt(inferRange.value, 10));
+      // 設定値は「推論時間込みの目標周期」。従来は推論後に間隔を足していたため
+      // 実周期が長くなり追跡が途切れやすかった。
+      const period = parseInt(inferRange.value, 10);
+      const elapsed = performance.now() - loopStart;
+      state.inferTimer = setTimeout(runInferenceLoop, Math.max(30, period - elapsed));
+    }
+  }
+
+  async function applyZoom() {
+    try {
+      const track = state.stream && state.stream.getVideoTracks()[0];
+      if (!track || !track.getCapabilities) { zoomNote.textContent = 'このカメラはズーム非対応です。'; return; }
+      const cap = track.getCapabilities();
+      if (!cap.zoom) { zoomNote.textContent = 'このカメラはズーム非対応です。'; return; }
+      const want = parseFloat(zoomRange.value) || 1;
+      const zoom = Math.min(cap.zoom.max, Math.max(cap.zoom.min, want));
+      await track.applyConstraints({ advanced: [{ zoom }] });
+      zoomNote.textContent = `ズーム ${zoom.toFixed(1)}× を適用中（対応範囲 ${cap.zoom.min}〜${cap.zoom.max}×）。`;
+    } catch (e) {
+      zoomNote.textContent = 'ズーム適用に失敗しました（カメラはそのまま使えます）。';
     }
   }
 
@@ -773,6 +885,7 @@
       video.srcObject = stream;
       state.stream = stream;
       await video.play();
+      await applyZoom();
       updateQualityState(video.videoWidth, video.videoHeight);
       cameraStateEl.textContent = '使用中';
       await refreshCameraList({ requestPermission:false });
@@ -819,7 +932,7 @@
     installBtn.style.display = 'none';
   });
 
-  [modelPathInput, cameraSelect, qualitySelect, confRange, iouRange, inferRange, nearRange, moveRange, roiCheck].forEach(el => {
+  [modelPathInput, cameraSelect, qualitySelect, confRange, iouRange, inferRange, nearRange, moveRange, roiCheck, zoomRange].forEach(el => {
     el.addEventListener('change', saveSettings);
     el.addEventListener('input', saveSettings);
   });
@@ -829,6 +942,7 @@
     saveSettings();
     if (state.stream) await startCamera();
   });
+  zoomRange.addEventListener('change', () => { if (state.stream) applyZoom(); });
   refreshCamerasBtn.addEventListener('click', async () => { await refreshCameraList({ requestPermission:true }); saveSettings(); });
   prefetchBtn.addEventListener('click', prefetchAssets);
   fullscreenBtn.addEventListener('click', toggleFullscreen);
